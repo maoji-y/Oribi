@@ -306,6 +306,45 @@ def test_single_unique_native_timestamp_supports_grain():
     assert grain.evidence[0].code == "unique_temporal_observations"
 
 
+@pytest.mark.parametrize("columns", [
+    ["instant", "dteday", "hr", "casual"],
+    ["instant", "dteday", "hr"],
+    ["dteday", "hr", "casual"],
+    ["dteday", "casual"],
+    ["sequence", "instant", "dteday", "hr", "casual"],
+])
+@pytest.mark.parametrize("reverse", [False, True])
+def test_unique_timestamp_grain_is_stable_under_redundant_column_projections(columns, reverse):
+    # Synthetic hourly observations with the column shape from Bike Sharing (#260).
+    frame = pd.DataFrame({
+        "instant": range(1, 241),
+        "sequence": range(1001, 1241),
+        "dteday": pd.date_range("2011-01-01", periods=240, freq="h"),
+        "hr": [hour % 24 for hour in range(240)],
+        "casual": [hour % 7 for hour in range(240)],
+    })
+    context = inspect(frame[columns[::-1] if reverse else columns])
+
+    assert context.grain.status == "estimated"
+    assert context.grain.columns == ("dteday",)
+    assert context.grain.evidence[0].code == "unique_temporal_observations"
+    # Retain redundant verified pairs for diagnostics, independently of grain selection.
+    pairs = {key.columns for key in context.candidate_keys if key.verified_unique}
+    for name in {"hr", "casual"}.intersection(columns):
+        assert tuple(sorted(("dteday", name))) in pairs
+
+
+def test_identifier_keeps_priority_over_unique_timestamp_with_redundant_pairs():
+    frame = pd.DataFrame({
+        "record_id": range(40),
+        "observed_at": pd.date_range("2025-01-01", periods=40, freq="h"),
+        "region": ["east", "west"] * 20,
+    })
+    context = inspect(frame)
+    assert context.grain.columns == ("record_id",)
+    assert any(key.columns == ("observed_at", "region") for key in context.candidate_keys)
+
+
 def test_identifier_resolves_ambiguity_between_unique_timestamps():
     dates = pd.date_range("2025-01-01", periods=10, freq="D")
     frame = pd.DataFrame({

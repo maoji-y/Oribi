@@ -196,13 +196,20 @@ def detect_keys(
             candidates, roles, stats, row_count, unique_timestamps,
         )
 
+    # Retain redundant pairs as diagnostics, but a unique native timestamp
+    # does not need another column to establish the preferred grain.
+    preferred_candidates = tuple(
+        candidate for candidate in candidates
+        if candidate.kind != "composite"
+        or not any(name in unique_timestamps for name in candidate.columns)
+    )
     if len(frame) == 0:
         grain = GrainContext(
             "undetermined", None, (), 0.0,
             (Evidence("empty_dataset", "No rows are available to estimate a key or grain"),),
         )
-    elif any(candidate.verified_unique for candidate in candidates):
-        grain = select_grain(candidates, roles)
+    elif any(candidate.verified_unique for candidate in preferred_candidates):
+        grain = select_grain(preferred_candidates, roles)
         temporal_candidates = [
             name for name in names
             if roles.get(name) == "temporal"

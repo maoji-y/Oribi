@@ -4,9 +4,15 @@ All notable changes to Oribi are recorded here.
 
 ## Unreleased
 
+### Performance
+
+- Evaluate fixed temporal cadence with vectorized, overflow-checked differences and exact native-unit integer arithmetic, preserving gap evidence and local daily calendar handling. (#263)
+
 ### Fixed
 
 - Withhold temporal-gap warnings when repeated event timestamps dominate cadence evidence, while keeping shared-gap detection for aligned panels. (#261)
+
+- Prefer an independently unique native timestamp over redundant timestamp composites when estimating grain, while retaining the composite candidates for diagnostics. (#260)
 
 - Withhold additive totals for power-factor columns and qualify simple averages as descriptive interval means. (#258)
 

@@ -1,7 +1,6 @@
 """Conservative observations of calendar values and temporal cadence."""
 
 import re
-from collections import Counter
 from dataclasses import replace
 from datetime import date, datetime
 from zoneinfo import ZoneInfo
@@ -82,22 +81,23 @@ def _daily_calendar_steps(timestamps: pd.DatetimeIndex) -> list[int] | None:
 
 
 def _fixed_cadence(timestamps: pd.DatetimeIndex) -> tuple[pd.Timedelta, list[int]] | None:
-    deltas = [timestamps[i] - timestamps[i - 1] for i in range(1, len(timestamps))]
-    ranked = Counter(deltas).most_common()
-    cadence, dominant_count = ranked[0]
-    if len(ranked) > 1 and ranked[1][1] == dominant_count:
+    # Pandas subtraction preserves the native unit and checks for overflow.
+    # Count and divide integer ticks without boxing every timestamp or delta.
+    deltas = timestamps[1:] - timestamps[:-1]
+    ticks = deltas.asi8
+    ranked = pd.Series(ticks).value_counts()
+    cadence_ticks, dominant_count = ranked.index[0], int(ranked.iloc[0])
+    if len(ranked) > 1 and ranked.iloc[1] == dominant_count:
         return None
     if dominant_count < _MIN_CADENCE_INTERVALS or dominant_count / len(deltas) < _MIN_CADENCE_SHARE:
         return None
 
-    steps_by_interval: list[int] = []
-    for delta in deltas:
-        # True division rounds large ratios and can hide a nonzero remainder.
-        steps, remainder = divmod(delta, cadence)
-        if steps < 1 or remainder != pd.Timedelta(0):
-            return None
-        steps_by_interval.append(steps)
-    return cadence, steps_by_interval
+    # True division rounds large ratios and can hide a nonzero remainder.
+    steps, remainders = divmod(ticks, cadence_ticks)
+    if (steps < 1).any() or (remainders != 0).any():
+        return None
+    cadence = deltas[(ticks == cadence_ticks).argmax()]
+    return cadence, steps.tolist()
 
 
 def temporal_gap_warnings(

@@ -373,20 +373,19 @@ def test_arbitrary_columns_infer_event_grain_and_keep_roles_separate():
         "D": pd.to_datetime(["2025-01-01", "2025-01-02", "2025-01-03", "2025-01-04"]),
     })
     context = inspect(frame)
-    assert context.grain.columns == ("A", "D")
+    assert context.grain.columns == ("D",)
+    assert any(key.columns == ("A", "D") and key.verified_unique for key in context.candidate_keys)
     assert len(context.candidate_keys) > 1
-    assert {relation.kind for relation in _column(context, "A").relationships} >= {
-        "jointly_identifies_observations", "groups_observations",
-    }
+    assert {relation.kind for relation in _column(context, "A").relationships} == {"groups_observations"}
     assert {relation.kind for relation in _column(context, "D").relationships} >= {
-        "jointly_identifies_observations", "temporal_attribute",
+        "identifies_observations", "temporal_attribute",
     }
     rendered = context.to_context()
     assert "COLUMN ROLES" in rendered
     assert "RELATIONSHIPS" in rendered
-    assert "A + D jointly identify an observation" in rendered
+    assert "D appears to uniquely identify observations" in rendered
     assert "D is a temporal attribute associated with observations" in rendered
-    assert "A + D jointly identify" in rendered
+    assert "A + D jointly identify" not in rendered
 
 
 def test_entity_level_data_with_arbitrary_names_has_unique_observation_key():
