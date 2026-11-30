@@ -11,6 +11,53 @@ def _warnings(timestamps):
     return [warning for warning in context.warnings if warning.code == "potential_temporal_gap"]
 
 
+@pytest.mark.parametrize("extra_column", [None, "trip_id", "pickup_zone_id"])
+def test_dense_pickup_events_do_not_establish_a_sampling_cadence(extra_column):
+    # Per-second pickup counts from the reported NYC taxi data slice (#261).
+    counts = [1, 1, 0, 2, 0, 2, 2, 0, 1, 6, 2, 3, 1, 3, 0, 0, 4, 3, 2, 2, 5, 0, 4, 2]
+    times = pd.date_range("2023-01-06 17:00:00", periods=len(counts), freq="s")
+    frame = pd.DataFrame({"tpep_pickup_datetime": times.repeat(counts)})
+    if extra_column == "trip_id":
+        frame["trip_id"] = range(len(frame))
+    elif extra_column == "pickup_zone_id":
+        # A distinct zone for each trip in a given second yields a verified
+        # composite key, but the same zones are not present at every timestamp.
+        frame["pickup_zone_id"] = [zone for count in counts for zone in range(count)]
+
+    context = inspect(frame)
+    if extra_column == "pickup_zone_id":
+        assert any(key.verified_unique and key.columns == ("pickup_zone_id", "tpep_pickup_datetime")
+                   for key in context.candidate_keys)
+    assert context.get_column("tpep_pickup_datetime").logical_type == "temporal"
+    assert all(warning.code != "potential_temporal_gap" for warning in context.warnings)
+
+
+def test_one_second_sampling_cadence_reports_a_gap_with_support():
+    times = pd.date_range("2025-01-01", periods=7, freq="s", tz="UTC")
+    (warning,) = _warnings(times.delete(4))
+    (evidence,) = warning.evidence
+    assert evidence.details["cadence"] == "1 second"
+    assert evidence.details["expected_timestamps"] == (times[4].isoformat(),)
+    assert "4 of 5" in evidence.statement
+
+
+@pytest.mark.parametrize("with_record_id", [False, True])
+def test_aligned_panel_preserves_gaps_shared_by_all_sensors(with_record_id):
+    times = pd.date_range("2025-01-01", periods=7, freq="s", tz="UTC")
+    observed = times.delete(4)
+    sensors = ["a", "b", "c"]
+    frame = pd.DataFrame({"recorded_at": observed.repeat(len(sensors)), "sensor_id": sensors * len(observed)})
+    if with_record_id:
+        frame["record_id"] = range(len(frame))
+
+    context = inspect(frame)
+    assert context.grain.columns == (("record_id",) if with_record_id else ("recorded_at", "sensor_id"))
+    (warning,) = [w for w in context.warnings if w.code == "potential_temporal_gap"]
+    (evidence,) = warning.evidence
+    assert evidence.details["expected_timestamps"] == (times[4].isoformat(),)
+    assert "one record per entity" in evidence.statement
+
+
 @pytest.mark.parametrize(
     ("start", "expected"),
     [

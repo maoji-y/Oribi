@@ -6,6 +6,8 @@ All notable changes to Oribi are recorded here.
 
 ### Fixed
 
+- Withhold temporal-gap warnings when repeated event timestamps dominate cadence evidence, while keeping shared-gap detection for aligned panels. (#261)
+
 - Withhold additive totals for power-factor columns and qualify simple averages as descriptive interval means. (#258)
 
 - Name freight, shipping, and postage averages per order after the component (for example `freight_value_per_order`) instead of the generic `average_order_value`; explicit order revenue still qualifies. (#257)

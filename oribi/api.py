@@ -169,6 +169,20 @@ def inspect(df: pd.DataFrame, *, options: ProfileOptions | None = None) -> Datas
         name: profile_cardinality(obs.series, nrows, obs.fallback_counts)
         for name, obs in observations.items()
     }
+    # A verified pair covering the full cross product has exactly one record
+    # for every entity at every observed timestamp.
+    panel_time_columns = set()
+    for candidate in key_candidates:
+        if not candidate.verified_unique or len(candidate.columns) != 2:
+            continue
+        first, second = candidate.columns
+        for time_name, entity_name in ((first, second), (second, first)):
+            if (
+                structural_roles.get(time_name) == "temporal"
+                and structural_roles.get(entity_name) in {"identifier", "dimension", "categorical"}
+                and cardinalities[time_name].unique_count * cardinalities[entity_name].unique_count == nrows
+            ):
+                panel_time_columns.add(time_name)
     relationships = detect_relationships(
         df,
         {name: role for name, role in structural_roles.items() if exact_distinct[name]},
@@ -191,8 +205,10 @@ def inspect(df: pd.DataFrame, *, options: ProfileOptions | None = None) -> Datas
         obs = observations[name]
         recommendations, warnings = reason_column(name, obs.logical_type, semantics[name], stats[name], nrows)
         if obs.logical_type == "temporal":
-            warnings += temporal_gap_warnings(obs.series, name, max_examples=options.max_gap_examples,
-                                              max_warnings=options.max_gap_warnings)
+            warnings += temporal_gap_warnings(
+                obs.series, name, aligned_panel=name in panel_time_columns,
+                max_examples=options.max_gap_examples, max_warnings=options.max_gap_warnings,
+            )
         categories = None
         if (
             semantics[name].role in {"categorical", "dimension"}

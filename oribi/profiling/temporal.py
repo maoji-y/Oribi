@@ -100,14 +100,24 @@ def _fixed_cadence(timestamps: pd.DatetimeIndex) -> tuple[pd.Timedelta, list[int
     return cadence, steps_by_interval
 
 
-def temporal_gap_warnings(series: pd.Series, column_name: str, *, max_examples: int = 3,
-                          max_warnings: int = 10) -> tuple[Warning, ...]:
+def temporal_gap_warnings(
+    series: pd.Series,
+    column_name: str,
+    *,
+    aligned_panel: bool = False,
+    max_examples: int = 3,
+    max_warnings: int = 10,
+) -> tuple[Warning, ...]:
     """Report possible gaps on a supported local daily or fixed elapsed cadence.
 
+    Require the inferred cadence to account for at least as many adjacent
+    observations as the tied timestamps, unless the observation grain explains
+    the ties as coming from an aligned panel.
     Calendar counts describe nominal local slots. Skip gaps with ambiguous or
     nonexistent boundaries and omit any such timestamps from the examples.
     """
-    timestamps = pd.DatetimeIndex(series.dropna().drop_duplicates().sort_values())
+    observed = series.dropna()
+    timestamps = pd.DatetimeIndex(observed.drop_duplicates().sort_values())
     if len(timestamps) < _MIN_UNIQUE_TIMESTAMPS:
         return ()
 
@@ -125,8 +135,17 @@ def temporal_gap_warnings(series: pd.Series, column_name: str, *, max_examples: 
         return ()
     if not any(steps > 1 for steps in steps_by_interval):
         return ()
+    cadence_intervals = steps_by_interval.count(1)
+    tied_intervals = len(observed) - len(timestamps)
+    if tied_intervals > cadence_intervals and not aligned_panel:
+        return ()
 
     cadence_text = _format_timedelta(cadence)
+    cadence_support = (
+        f"{cadence_intervals} of {len(steps_by_interval)} intervals between distinct timestamps match the cadence."
+    )
+    if aligned_panel:
+        cadence_support += " Each observed timestamp has one record per entity."
     warnings: list[Warning] = []
     gap_count = 0
     for index, steps in enumerate(steps_by_interval):
@@ -161,7 +180,7 @@ def temporal_gap_warnings(series: pd.Series, column_name: str, *, max_examples: 
             ).dropna())
         evidence = Evidence(
             "temporal_gap",
-            f"{missing_count} timestamp(s) may be absent relative to an inferred {cadence_text} cadence",
+            f"{missing_count} timestamp(s) may be absent relative to an inferred {cadence_text} cadence. {cadence_support}",
             {
                 "cadence": cadence_text,
                 "gap_start": gap_start.isoformat(),
