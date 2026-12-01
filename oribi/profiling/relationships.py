@@ -538,6 +538,7 @@ class MetricGrainFacts(NamedTuple):
     skip_reason: str | None = None
     unchecked_measures: tuple[tuple[str, str], ...] = ()
     measure_pair_counts: tuple[tuple[str, str, int], ...] = ()
+    entities_without_measure: tuple[tuple[str, str, int], ...] = ()
 
 
 def detect_metric_grain_facts(
@@ -555,6 +556,8 @@ def detect_metric_grain_facts(
     with any scan skip reason or per-measure support limits. Pair counts record
     joint observations among the bounded additive measures; absent pairs were
     not checked, rather than observed to have zero overlap.
+    Entities without a measure are counted only for identifier and measure
+    pairs inside the scan limits and are reported only when observed.
     """
     row_count = len(frame)
     if row_count == 0:
@@ -575,11 +578,11 @@ def detect_metric_grain_facts(
         key=lambda col: col.name,
     )
     identifiers = all_identifiers[:max_columns]
-    repeating_ids = [
-        col
+    repeating_id_names = {
+        col.name
         for col in identifiers
         if col.statistics.distinct_count < _col_observed_count(col, row_count)
-    ]
+    }
     all_additive_measures = sorted(
         (
             col
@@ -613,22 +616,32 @@ def detect_metric_grain_facts(
     if skipped_repeating_ids:
         for col in all_additive_measures:
             unchecked_measures[col.name] = "max_relationship_columns"
-    elif repeating_ids:
+    elif repeating_id_names:
         for col in all_additive_measures[max_columns:]:
             unchecked_measures[col.name] = "max_relationship_columns"
 
     entity_constant_measures: set[tuple[str, str]] = set()
     partially_covered_measures: set[str] = set()
-    for entity_col in repeating_ids:
+    entities_without_measure: list[tuple[str, str, int]] = []
+    for entity_col in identifiers:
+        repeats = entity_col.name in repeating_id_names
         for measure_col in additive_measures:
+            has_missing_measure = measure_col.statistics.missing_count > 0
+            if not repeats and not has_missing_measure:
+                continue
             try:
                 paired = frame[[entity_col.name, measure_col.name]].dropna()
-                if paired.empty:
-                    continue
-                group_sizes = paired.groupby(
-                    paired[entity_col.name], dropna=True, observed=True, sort=False
-                ).size()
-                if int(group_sizes.max()) < 2:
+                group_sizes = (
+                    paired.groupby(paired[entity_col.name], dropna=True, observed=True, sort=False).size()
+                    if repeats
+                    else None
+                )
+                if has_missing_measure:
+                    observed_entities = len(paired) if group_sizes is None else len(group_sizes)
+                    missing_entities = entity_col.statistics.distinct_count - observed_entities
+                    if missing_entities > 0:
+                        entities_without_measure.append((entity_col.name, measure_col.name, missing_entities))
+                if group_sizes is None or group_sizes.empty or int(group_sizes.max()) < 2:
                     continue
                 distinct_pairs = paired.drop_duplicates()
                 distinct_per_entity = (
@@ -695,4 +708,5 @@ def detect_metric_grain_facts(
         None,
         tuple(sorted(unchecked_measures.items())),
         measure_pair_counts,
+        tuple(entities_without_measure),
     )

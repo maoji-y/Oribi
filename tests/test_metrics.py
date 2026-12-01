@@ -570,6 +570,65 @@ def test_complete_entity_ids_preserve_existing_aov_sql():
     )
 
 
+def test_average_order_value_discloses_orders_without_an_observed_amount():
+    frame = pd.DataFrame(
+        {
+            "order_id": [1, 2, 3, 4, 5, 6],
+            "order_payment_amount": [38.71, 141.46, 179.12, 72.20, 28.62, None],
+        }
+    )
+    context = inspect(frame)
+    aov = _metric(context, "average_order_value")
+    caveat = (
+        "The denominator counts all distinct order_id values, including 1 "
+        "with no observed order_payment_amount on their rows."
+    )
+
+    assert aov.sql == "SUM(order_payment_amount) / NULLIF(COUNT(DISTINCT order_id), 0)"
+    assert _eval_sql(frame, aov.sql) == pytest.approx(76.685)
+    assert caveat in aov.caveats
+    assert caveat in context.to_markdown()
+    assert caveat in context.to_context()
+
+
+@pytest.mark.parametrize("last_amount", [None, 0.0])
+def test_average_order_value_coverage_uses_distinct_orders_when_rows_repeat(last_amount):
+    frame = pd.DataFrame(
+        {
+            "line_id": list(range(8)),
+            "order_id": [1, 1, 2, 2, 3, 3, 4, 4],
+            "order_payment_amount": [10.0, 10.0, 20.0, None, 30.0, 30.0, last_amount, None],
+        }
+    )
+    aov = _metric(inspect(frame), "average_order_value")
+
+    assert "GROUP BY order_id" in aov.sql
+    assert _eval_sql(frame, aov.sql) == pytest.approx(15.0)
+    coverage_caveats = [c for c in aov.caveats if "denominator" in c]
+    if last_amount is None:
+        assert coverage_caveats == [
+            "The denominator counts all distinct order_id values, including 1 "
+            "with no observed order_payment_amount on their rows."
+        ]
+    else:
+        assert coverage_caveats == []
+
+
+@pytest.mark.parametrize(
+    "options",
+    [ProfileOptions(max_exact_rows=3), ProfileOptions(max_relationship_columns=0)],
+)
+def test_average_order_value_omits_unmeasured_denominator_coverage(options):
+    frame = pd.DataFrame(
+        {"order_id": [1, 2, 3, 4], "order_payment_amount": [10.0, 20.0, 30.0, None]}
+    )
+
+    aov = _metric(inspect(frame, options=options), "average_order_value")
+
+    assert _eval_sql(frame, aov.sql) == pytest.approx(15.0)
+    assert all("denominator" not in caveat for caveat in aov.caveats)
+
+
 def test_repeated_order_totals_across_line_items_deduplicate_aov_total_and_ratios():
     frame = pd.DataFrame(
         {

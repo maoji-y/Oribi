@@ -10,6 +10,8 @@ All notable changes to Oribi are recorded here.
 
 ### Fixed
 
+- Disclose when a per-entity average counts identifiers with no observed measure on their rows. (#271)
+
 - Keep repeated Arrow-backed decimal amounts eligible for measure inference and total recommendations, matching object-backed Decimal amounts. (#276)
 
 - Preserve temporal roles for Python date objects under ID-like column names without changing object storage or creating entity keys. (#273)

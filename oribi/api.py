@@ -266,6 +266,7 @@ def inspect(df: pd.DataFrame, *, options: ProfileOptions | None = None) -> Datas
         metric_grain_skip_reason=grain_facts.skip_reason,
         unchecked_measures=grain_facts.unchecked_measures,
         measure_pair_counts=grain_facts.measure_pair_counts,
+        entities_without_measure=grain_facts.entities_without_measure,
         has_unsupported_repeating_id=has_unsupported_repeating_id,
     )
     return DatasetContext(

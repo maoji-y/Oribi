@@ -681,6 +681,7 @@ def _infer_measure_per_entity(
     constant_measures: frozenset[tuple[str, str]],
     entity_determinants: frozenset[tuple[str, str]],
     unverified_measures: Mapping[str, str],
+    entities_without_measure: Mapping[tuple[str, str], int],
     row_count: int,
     has_duplicate_rows: bool,
 ) -> list[_Candidate]:
@@ -879,6 +880,14 @@ def _infer_measure_per_entity(
                 if skip_reason is not None:
                     per_entity_caveats.append(_unchecked_grain_caveat(m_col, skip_reason))
                 caveats = _merge_caveats(base_caveats, *per_entity_caveats)
+
+            missing_entities = entities_without_measure.get((id_col.name, m_col.name))
+            if missing_entities:
+                caveats = _merge_caveats(
+                    caveats,
+                    f"The denominator counts all distinct {id_col.name} values, including "
+                    f"{missing_entities:,} with no observed {m_col.name} on their rows.",
+                )
 
             # The deduplicated branches above group by ``det_col``, so its name
             # must be advertised alongside the measure and entity columns.
@@ -1302,6 +1311,7 @@ def infer_metrics(
     unchecked_measures: Sequence[tuple[str, str]] = (),
     has_unsupported_repeating_id: bool = False,
     measure_pair_counts: Sequence[tuple[str, str, int]] = (),
+    entities_without_measure: Sequence[tuple[str, str, int]] = (),
 ) -> tuple[MetricDefinition, ...]:
     """Infer conservative, evidence-backed analytical metric definitions.
 
@@ -1409,6 +1419,9 @@ def infer_metrics(
             constant_measures=frozen_constant_measures,
             entity_determinants=frozen_determinants,
             unverified_measures=unverified_measures,
+            entities_without_measure={
+                (entity, measure): count for entity, measure, count in entities_without_measure
+            },
             row_count=row_count,
             has_duplicate_rows=has_duplicate_rows,
         ),
