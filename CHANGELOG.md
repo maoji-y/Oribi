@@ -10,6 +10,8 @@ All notable changes to Oribi are recorded here.
 
 ### Fixed
 
+- Recognize object-backed Python and pandas timedeltas as durations, including columns with missing values, and exclude them from identifier guidance, entity metrics, and key inference like native timedeltas. (#272)
+
 - Disclose when a per-entity average counts identifiers with no observed measure on their rows. (#271)
 
 - Keep repeated Arrow-backed decimal amounts eligible for measure inference and total recommendations, matching object-backed Decimal amounts. (#276)
@@ -21,6 +23,8 @@ All notable changes to Oribi are recorded here.
 - Prefer an independently unique native timestamp over redundant timestamp composites when estimating grain, while retaining the composite candidates for diagnostics. (#260)
 
 - Withhold additive totals and refund caveats for explicit latitude and longitude columns, and qualify coordinate averages as rough component-wise centroids. (#259)
+
+- Withhold additive totals and negative-value cautions for columns explicitly named as temperature readings, while keeping their mean, median, and range guidance. (#270)
 
 - Withhold additive totals for power-factor columns and qualify simple averages as descriptive interval means. (#258)
 

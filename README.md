@@ -63,6 +63,8 @@ Measure names ending in `balance` or `balances`, including `accountBalance`, rec
 
 Columns named as geographic coordinates (`latitude`, `longitude`, `lat`, `lon`, `lng`, or a compound name ending in one of these) receive no additive total and no negative-value caution, because signed coordinates are expected positions rather than refunds or adjustments. Averages are qualified as rough component-wise centroids that are unreliable across the antimeridian. This is also a name-based hint; confirm the meaning and entity grain. Ordinary additive measures keep their totals and negative-value cautions.
 
+Columns whose names end in `temperature`, optionally followed by a unit (for example `air_temperature`, `temperature_f`, or `Temperature(°C)`), receive no additive total and no negative-value caution, because summed readings are not a meaningful temperature and readings below zero are expected. Mean, median, and range guidance still applies. Abbreviations such as `temp` are ambiguous and are not matched. Confirm the meaning, since this is also a name-based hint.
+
 ## Choose an output format
 
 A `DatasetContext` can be rendered for different uses:

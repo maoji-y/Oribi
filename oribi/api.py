@@ -160,8 +160,10 @@ def inspect(df: pd.DataFrame, *, options: ProfileOptions | None = None) -> Datas
         if observations[name].date_evidence is None
     }
     exact_distinct = {name: obs.distinct_count_exact for name, obs in observations.items()}
+    # Elapsed durations cannot identify rows, whichever dtype stores them.
+    key_names = [name for name in names if observations[name].logical_type != "duration"]
     key_candidates, grain = detect_keys(
-        df, names, stats, structural_roles,
+        df, key_names, stats, structural_roles,
         max_columns=options.max_key_columns, max_exact_rows=options.max_exact_rows,
         exact_distinct=exact_distinct,
     )

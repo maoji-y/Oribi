@@ -614,6 +614,46 @@ def test_id_like_duration_names_keep_ordinary_duration_semantics(name, sparse):
     assert context.grain == control.grain
 
 
+@pytest.mark.parametrize("missing", [None, float("nan"), "NaT"], ids=["none", "nan", "nat"])
+@pytest.mark.parametrize("scalar", ["python", "pandas"])
+def test_object_backed_durations_with_missing_values_match_native_durations(scalar, missing):
+    from datetime import timedelta
+
+    import pandas as pd
+
+    make = timedelta if scalar == "python" else pd.Timedelta
+    gap = pd.NaT if missing == "NaT" else missing
+    values = [make(seconds=506), make(seconds=379), gap, make(seconds=765)]
+    stored = pd.Series(values, dtype="object")
+    context = inspect(pd.DataFrame({"trip_duration_id": stored}))
+    native = inspect(pd.DataFrame({"trip_duration_id": pd.to_timedelta(stored)}))
+
+    column = context.get_column("trip_duration_id")
+    control = native.get_column("trip_duration_id")
+
+    assert column.dtype == "object"
+    assert column.logical_type == control.logical_type == "duration"
+    assert column.statistics.missing_count == control.statistics.missing_count == 1
+    assert column.semantic == control.semantic
+    assert column.semantic.role == "unknown"
+    assert column.recommendations == control.recommendations == ()
+    assert [w.code for w in column.warnings] == [w.code for w in control.warnings]
+    assert context.candidate_keys == native.candidate_keys == ()
+    assert context.grain == native.grain
+    assert context.metrics == native.metrics == ()
+
+
+def test_mixed_object_values_are_not_inferred_as_durations():
+    from datetime import timedelta
+
+    import pandas as pd
+
+    values = pd.Series([timedelta(seconds=1), "unknown", timedelta(seconds=2)], dtype="object")
+    context = inspect(pd.DataFrame({"elapsed": values}))
+
+    assert context.get_column("elapsed").logical_type == "unknown"
+
+
 def test_id_like_temporal_and_integer_controls_keep_expected_roles():
     import pandas as pd
 

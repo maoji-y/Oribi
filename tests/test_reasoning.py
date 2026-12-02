@@ -423,6 +423,66 @@ def test_coordinate_guidance_agrees_across_exports():
         assert "Inappropriate aggregations: SUM" in rendered
 
 
+@pytest.mark.parametrize(
+    "name",
+    [
+        "Temperature(°C)",
+        "Dew point temperature(°C)",
+        "temperature",
+        "air_temperature",
+        "surfaceTemperatures",
+        "temperatureF",
+        "temperature_celsius",
+        "temperature_deg_c",
+        "TEMPERATURE_K",
+    ],
+)
+def test_temperature_readings_are_non_additive_and_signed(name):
+    context = inspect(pd.DataFrame({
+        name: [-5.2, -5.5, -6.0, -6.2],
+        "amount": [10.25, 20.25, -3.5, 40.25],
+    }))
+    column = context.get_column(name)
+    assert column.semantic.role == "measure"
+    ops = {rec.operation: rec for rec in column.recommendations}
+    assert ops["SUM"].disposition == "not_applicable"
+    assert ops["MEAN"].disposition == "recommended"
+    assert any(e.code == "name_temperature_hint" for e in ops["MEAN"].evidence)
+    assert {"MEDIAN", "MIN", "MAX"} <= set(ops)
+    # Readings below zero are expected, not refunds or adjustments.
+    assert all(w.code != "negative_measure_values" for w in column.warnings)
+    assert all(name not in metric.columns for metric in context.metrics)
+
+    # An additive amount with a negative adjustment keeps its total and warning.
+    amount = context.get_column("amount")
+    by_operation = {rec.operation: rec.disposition for rec in amount.recommendations}
+    assert by_operation["SUM"] == "recommended"
+    assert any(w.code == "negative_measure_values" for w in amount.warnings)
+    assert any(metric.kind == "measure_total" and metric.columns == ("amount",) for metric in context.metrics)
+    for rendered in (context.to_markdown(), context.to_context()):
+        assert "Inappropriate aggregations: SUM" in rendered
+
+
+def test_average_temperature_keeps_derived_measure_guidance_without_negative_caution():
+    column = inspect(pd.DataFrame({"average_temperature_c": [-5.2, -5.5, -6.0, -6.2]})).columns[0]
+    by_operation = {rec.operation: rec.disposition for rec in column.recommendations}
+    assert by_operation["SUM"] == "not_applicable"
+    assert by_operation["MEAN"] == "caution"
+    assert all(w.code != "negative_measure_values" for w in column.warnings)
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["temperature_surcharge", "temperature_control_cost", "temp_sales", "template_cost", "c", "amount_c"],
+)
+def test_temperature_like_names_do_not_trigger_temperature_guidance(name):
+    column = inspect(pd.DataFrame({name: [1.5, -2.5, 3.5, 4.5]})).columns[0]
+    by_operation = {rec.operation: rec.disposition for rec in column.recommendations}
+    assert by_operation["SUM"] == "recommended"
+    assert by_operation["MEAN"] == "recommended"
+    assert any(w.code == "negative_measure_values" for w in column.warnings)
+
+
 @pytest.mark.parametrize("name", ["platelet_count", "late_fee", "translate_x"])
 def test_coordinate_substrings_do_not_trigger_coordinate_guidance(name):
     column = inspect(pd.DataFrame({name: [1.5, 2.5, 3.5, 4.5]})).columns[0]

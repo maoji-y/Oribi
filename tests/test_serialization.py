@@ -80,6 +80,29 @@ def test_compact_cardinality_describes_distinct_value_ratio(values, observed_cou
     )
 
 
+
+@pytest.mark.parametrize(
+    ("ratio", "compact", "markdown"),
+    [
+        (0, "0%", "0.0%"),
+        (0.0031, "0.31%", "0.31%"),
+        (0.000001, "<0.01%", "<0.01%"),
+        (0.0001, "0.01%", "0.01%"),
+        (0.67, "67%", "67.0%"),
+        (1, "100%", "100.0%"),
+    ],
+)
+def test_cardinality_renderers_keep_small_nonzero_ratios_visible(ratio, compact, markdown):
+    context = inspect(pd.DataFrame({"sample": [1, 1, 2, 2]}))
+    column = context.columns[0]
+    context = replace(
+        context,
+        columns=(replace(column, cardinality=replace(column.cardinality, uniqueness_ratio=ratio)),),
+    )
+    assert f"({compact} distinct values / non-missing rows)" in context.to_context()
+    assert f"({markdown} uniqueness)" in context.to_markdown()
+
+
 def test_compact_cardinality_preserves_no_observed_values():
     context = inspect(pd.DataFrame({"active": pd.array([None, None], dtype="boolean")}))
     card = context.columns[0].cardinality
@@ -87,6 +110,7 @@ def test_compact_cardinality_preserves_no_observed_values():
     assert card.observed_count == 0
     assert card.uniqueness_ratio is None
     assert "- active: 0 unique / 2 rows; no observed values" in context.to_context().splitlines()
+    assert "- Cardinality: no observed values across 2 rows" in context.to_markdown()
 
 
 def test_context_renderers_use_scannable_hierarchy_and_compact_columns(sales_frame):

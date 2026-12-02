@@ -4,6 +4,7 @@ import re
 from typing import Any
 
 from .aggregations import aggregation_conditions
+from .cardinality import format_uniqueness_ratio
 from .categories import format_categories
 
 _MARKDOWN_SPECIALS = re.compile(r"[\\`*\[\]<>~|]|(?<![0-9A-Za-z])_|_(?![0-9A-Za-z])")
@@ -314,7 +315,7 @@ def to_markdown(context: Any, *, include_values: bool = False) -> str:
                 lines.append(
                     f"- Cardinality: {card.unique_count:,} unique across "
                     f"{card.observed_count:,} observed values "
-                    f"({card.uniqueness_ratio:.1%} uniqueness); "
+                    f"({format_uniqueness_ratio(card.uniqueness_ratio, 1)} uniqueness); "
                     f"{card.average_records_per_value:.2f} records/value "
                     f"(min {card.minimum_records_per_value}, "
                     f"max {card.maximum_records_per_value}); "

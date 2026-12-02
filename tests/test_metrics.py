@@ -1316,6 +1316,28 @@ def test_id_like_durations_do_not_emit_entity_metrics_and_preserve_revenue_total
         assert "revenue_per_duration" not in rendered
 
 
+def test_object_backed_id_like_durations_do_not_emit_entity_metrics():
+    native = pd.to_timedelta([1, 1, 2, 3], unit="h")
+    frame = pd.DataFrame({
+        "order_id": [1, 1, 2, 3],
+        "duration_id": pd.Series(list(native), dtype="object"),
+        "revenue": [10.0, 11.0, 12.0, 13.0],
+    })
+
+    context = inspect(frame)
+    control = inspect(frame.assign(duration_id=native))
+
+    assert context.get_column("duration_id").semantic.role == "unknown"
+    assert context.get_column("order_id").semantic.role == "identifier"
+    assert context.metrics == control.metrics
+    assert [m.name for m in context.metrics] == [
+        "order_count",
+        "total_revenue",
+        "average_order_value",
+    ]
+    assert "duration_count" not in context.to_json()
+
+
 def test_id_like_durations_do_not_deduplicate_or_withhold_revenue_or_suppress_integer_ids():
     # Repeated measures across equal durations must stay plain row-level sums, matching "elapsed".
     repeated_td = pd.arrays.SparseArray(pd.to_timedelta([1, 1, 2, 2, None], unit="h"))

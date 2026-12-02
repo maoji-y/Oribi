@@ -7,6 +7,7 @@ from typing import Any, NamedTuple, SupportsInt
 
 from ..models.evidence import Warning
 from .aggregations import aggregation_conditions
+from .cardinality import format_uniqueness_ratio
 from .categories import format_categories
 
 
@@ -216,7 +217,7 @@ def _cardinality_lines(context: Any) -> list[_ContextLine]:
         if card.uniqueness_ratio is None:
             line += "; no observed values"
         else:
-            line += f" ({card.uniqueness_ratio:.0%} distinct values / non-missing rows)"
+            line += f" ({format_uniqueness_ratio(card.uniqueness_ratio, 0)} distinct values / non-missing rows)"
             line += f"; {card.observed_count:,} non-missing"
             line += f"; {card.missing_count:,} missing ({card.missing_rate:.0%})"
             line += f"; average {card.average_records_per_value:.2f} records/value"

@@ -1,3 +1,5 @@
+from datetime import timedelta
+
 import pandas as pd
 import pytest
 
@@ -76,6 +78,28 @@ def test_repeated_elapsed_durations_cannot_form_a_composite_key_with_a_flag():
     assert statistics.distinct_count == 2
     assert statistics.missing_count == 0
     assert dict(statistics.top_values) == {pd.Timedelta(0): 2, pd.Timedelta(seconds=1): 2}
+
+
+@pytest.mark.parametrize(
+    "to_object",
+    [
+        pytest.param(lambda seconds: timedelta(seconds=seconds), id="python-timedelta"),
+        pytest.param(lambda seconds: pd.Timedelta(seconds=seconds), id="pandas-timedelta"),
+    ],
+)
+def test_object_backed_durations_cannot_form_keys_or_grain(to_object):
+    elapsed = pd.Series([to_object(seconds) for seconds in (0, 0, 1, 1)], dtype="object")
+    composite = inspect(pd.DataFrame({"elapsed": elapsed, "flag": [True, False, True, False]}))
+
+    assert composite.get_column("elapsed").dtype == "object"
+    assert composite.candidate_keys == ()
+    assert composite.grain.status == "undetermined"
+
+    unique = pd.Series([to_object(seconds) for seconds in range(4)], dtype="object")
+    single = inspect(pd.DataFrame({"trip_duration_id": unique, "trip_id": [10, 11, 12, 13]}))
+
+    assert [key.columns for key in single.candidate_keys] == [("trip_id",)]
+    assert single.grain.columns == ("trip_id",)
 
 
 def test_elapsed_durations_do_not_displace_a_datetime_composite_key():

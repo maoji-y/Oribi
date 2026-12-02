@@ -119,6 +119,9 @@ class AnalysisSession:
                 logical = "numeric"
             elif kind == "string":
                 logical = "text"
+            elif kind == "timedelta":
+                # Object-stored timedeltas are elapsed durations, not text labels.
+                logical = "duration"
             elif kind == "period":
                 # Object-stored Period values are calendar bins, not text labels.
                 logical = "unknown"
